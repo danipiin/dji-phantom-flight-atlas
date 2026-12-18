@@ -30,7 +30,7 @@ Necesitas **Linux de escritorio, Python 3, systemd de usuario y UDisks**. No hay
    bash iniciar.sh
    ```
 
-El mapa se abre en Brave si está instalado; si no, en el navegador predeterminado. Deja el dron conectado: las rutas aparecen mientras se lee el GPS, y la telemetría se añade en una segunda pasada.
+El mapa se abre en Brave si está instalado; si no, en el navegador predeterminado. Deja el dron conectado: las rutas aparecen mientras se lee el GPS, y la telemetría se añade en una segunda pasada. Verás dos barras: el archivo que está leyendo en ese momento y el total de la extracción GPS por tamaño, con el número de registros procesados. Se lee primero el DAT con número más alto, luego el inmediatamente anterior, y así sucesivamente.
 
 ## Explorar un vuelo
 
