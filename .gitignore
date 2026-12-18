@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+/Registros GPS/
+/Telemetría/
+/estado.json
+/rutas-locales.json
+/.pausa-manual
+*.DAT
+*.dat
+*.CSV
+*.csv
+*.gpx
+*.geojson
+*.kml
+*.kmz
+*.url
+*.desktop
+*.parcial
+*.tmp
+.env
