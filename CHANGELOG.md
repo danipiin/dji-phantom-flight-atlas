@@ -2,6 +2,8 @@
 
 ## [Sin publicar]
 
+- Resumen local por vuelo con duración, distancia GPS, altura máxima y exportación CSV sin coordenadas.
+
 ## [0.1.0] - 2026-12-18
 
 Primera versión pública de Phantom Flight Atlas para DJI Phantom 3 Professional.

@@ -62,6 +62,16 @@ python3 telemetria.py --local /ruta/a/FLY123.DAT
 
 </details>
 
+## Comparar vuelos en una tabla
+
+```bash
+python3 resumen.py --estado estado.json --csv resumen-vuelos.csv
+# Sin dron ni archivos personales:
+python3 resumen.py --demo
+```
+
+El resumen incluye duración, distancia estimada entre muestras GPS, altura relativa máxima y número de puntos de cada tramo. No une saltos entre vuelos ni incluye coordenadas individuales en el CSV. El archivo, si ya existe, no se sobrescribe.
+
 ## Privacidad y alcance
 
 - **Los vuelos se procesan en tu equipo.** El visor escucha solo en `127.0.0.1`. No envía comandos al dron ni modifica sus archivos; intenta montar la unidad en solo lectura.
