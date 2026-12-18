@@ -4,11 +4,19 @@
 
 **DJI Phantom 3 Professional** · **Linux** · **Python 3**
 
-[Inicio rápido](#inicio-rápido) · [Explorar un vuelo](#explorar-un-vuelo) · [Privacidad](#privacidad-y-alcance)
+[Probar sin dron](#probar-sin-dron) · [Inicio rápido](#inicio-rápido) · [Explorar un vuelo](#explorar-un-vuelo) · [Privacidad](#privacidad-y-alcance)
 
 ![Visor de Phantom Flight Atlas: una ruta de demostración sobre fotografía aérea, con la lista de vuelos y la tabla GPS al lado](docs/visor-demo.jpg)
 
 *Demostración con datos simulados. Fondo: obra derivada de [PNOA Máxima Actualidad · IGN/CNIG](https://pnoa.ign.es/pnoa-imagen/ortofotos-pnoa-maxima-actualidad) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).*
+
+## Probar sin dron
+
+```bash
+python3 extraer.py --demo
+```
+
+Abre la URL que aparece en la terminal. Puedes recorrer tres rutas simuladas con las flechas y consultar GPS, movimiento, batería, mandos y eventos. Solo necesitas Python 3 y un navegador. La demo no monta ningún dispositivo, no lee archivos de vuelo y no modifica los registros guardados. La cuadrícula funciona sin Internet; solo el botón **Vista aérea** solicita imágenes al IGN.
 
 ## Inicio rápido
 

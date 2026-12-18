@@ -119,7 +119,15 @@ def main():
     ap.add_argument('--enlace',default='Abrir mapa.url')
     ap.add_argument('--ver',action='store_true',help='Abre el mapa guardado sin leer el dron')
     ap.add_argument('--control',action='store_true')
-    a=ap.parse_args(); OUT.mkdir(exist_ok=True)
+    ap.add_argument('--demo',action='store_true',help='Abre tres vuelos simulados sin leer ni escribir registros locales')
+    a=ap.parse_args()
+    if a.demo and (a.control or a.ver or a.origen):
+        ap.error('--demo no se combina con --control, --ver o --origen')
+    if a.demo:
+        from demo import fixtures
+        demo_state,demo_telemetry=fixtures()
+    else:
+        OUT.mkdir(exist_ok=True)
     if a.control: import control_mapa
     token=secrets.token_urlsafe(24)
     html=P/'visor.html'
@@ -139,6 +147,13 @@ def main():
             if not hmac.compare_digest(root,token) or not sep or (asset not in ('','estado.json') and not re.fullmatch(r'telemetria/FLY[0-9]+\.json',asset)):
                 self.send_error(404);return
             if not asset: body=html.read_bytes()
+            elif a.demo:
+                if asset=='estado.json':
+                    d=demo_state
+                else:
+                    d=demo_telemetry.get(pathlib.PurePosixPath(asset).stem)
+                    if d is None:self.send_error(404);return
+                body=json.dumps(d,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode('utf-8')
             else:
                 p=P/'estado.json'
                 if asset.startswith('telemetria/'):
@@ -165,9 +180,9 @@ def main():
         def log_message(self,*a):pass
     srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Serve)
     url=f'http://127.0.0.1:{srv.server_port}/{token}/'
-    atomic(P/a.enlace,'[InternetShortcut]\nURL='+url+'\n')
+    if not a.demo:atomic(P/a.enlace,'[InternetShortcut]\nURL='+url+'\n')
     print(url,flush=True)
-    if not a.ver:
+    if not (a.ver or a.demo):
         src=a.origen or mount_existing()
         own_dev=None
         if not src and not a.origen:
