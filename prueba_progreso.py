@@ -21,7 +21,7 @@ class Progress(unittest.TestCase):
                 if path.name=='estado.json':
                     states.append(json.loads(content))
                 else: path.write_text(content)
-            with patch.object(extraer,'P',root),patch.object(extraer,'OUT',out),patch.object(extraer,'packets',packet),patch.object(extraer,'atomic',capture),patch.object(extraer.time,'monotonic',side_effect=range(3,100,3)):
+            with patch.object(extraer,'DATA',root),patch.object(extraer,'OUT',out),patch.object(extraer,'packets',packet),patch.object(extraer,'atomic',capture),patch.object(extraer.time,'monotonic',side_effect=range(3,100,3)):
                 extraer.exporter(src)
             self.assertEqual(seen,['FLY153','FLY152','FLY151'])
             progress=next(s for s in states if s.get('current',{}).get('name')=='FLY153' and s['current']['percent']==50)

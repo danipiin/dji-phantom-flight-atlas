@@ -11,7 +11,7 @@ class Export(unittest.TestCase):
             def packet(f):
                 seen.append(Path(f.name).stem)
                 yield (600,1.,1.,1.,2.)
-            with patch.object(extraer,'P',root),patch.object(extraer,'OUT',out),patch.object(extraer,'packets',packet):
+            with patch.object(extraer,'DATA',root),patch.object(extraer,'OUT',out),patch.object(extraer,'packets',packet):
                 extraer.exporter(src)
                 self.assertEqual(seen,['FLY10','FLY9','FLY8'])
                 (src/'FLY11.DAT').write_bytes(b'x')

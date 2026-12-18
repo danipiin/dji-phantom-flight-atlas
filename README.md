@@ -2,7 +2,7 @@
 
 **Del registro de vuelo al mapa.** Lee los archivos del DJI Phantom 3 Professional y explora la ruta y la telemetría en tu navegador, sin subir el vuelo completo a ningún servidor.
 
-**DJI Phantom 3 Professional** · **Linux** · **Python 3**
+**DJI Phantom 3 Professional** · **Linux / Windows** · **Python 3**
 
 [Probar sin dron](#probar-sin-dron) · [Inicio rápido](#inicio-rápido) · [Explorar un vuelo](#explorar-un-vuelo) · [Cambios](CHANGELOG.md) · [Privacidad](#privacidad-y-alcance)
 
@@ -19,6 +19,23 @@ python3 extraer.py --demo
 Abre la URL que aparece en la terminal. Puedes recorrer tres rutas simuladas con las flechas y consultar GPS, movimiento, batería, mandos y eventos. Solo necesitas Python 3 y un navegador. La demo no monta ningún dispositivo, no lee archivos de vuelo y no modifica los registros guardados. La cuadrícula funciona sin Internet; solo el botón **Vista aérea** solicita imágenes al IGN.
 
 ## Inicio rápido
+
+### Windows
+
+1. Instala Python 3.11 o posterior desde [python.org](https://www.python.org/downloads/windows/).
+2. Con el dron en tierra y los motores parados, conecta el micro‑USB del chasis. En DJI GO activa **Ajustes del controlador de vuelo → Ajustes avanzados → Modo de datos de vuelo**. Windows debe asignarle letra a **DJI FLY LOG**.
+3. Extrae el ZIP del proyecto en tu PC y haz doble clic en **Iniciar-Windows.cmd**. Se abrirá el visor en tu navegador predeterminado. Mantén abierta la consola mientras lo uses.
+
+La lectura empieza por el registro más reciente. El mapa se actualiza durante la lectura GPS; la telemetría se añade después. Los datos se guardan en `%LOCALAPPDATA%\Phantom Flight Atlas`, nunca en el dron. No requiere permisos de administrador. Si la unidad no se detecta, cierra la consola y ejecuta desde **Símbolo del sistema**:
+
+```bat
+Iniciar-Windows.cmd --origen E:\
+Iniciar-Windows.cmd --demo
+```
+
+Cambia `E:` por la letra asignada; también puedes indicar una carpeta con tus DAT. En Windows, cierra la consola para parar y vuelve a abrir el lanzador para continuar: se reutilizan los registros completos y se empieza por los nuevos. No hay botones de pausa ni reanudación a mitad de archivo en este modo.
+
+### Linux
 
 Necesitas **Linux de escritorio, Python 3, systemd de usuario y UDisks**. No hay paquetes de Python que instalar.
 
