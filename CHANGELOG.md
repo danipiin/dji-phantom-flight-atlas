@@ -2,6 +2,8 @@
 
 ## [Sin publicar]
 
+- Prototipo de lectura DAT en el navegador, separado del extractor habitual y sin escritura en el USB.
+
 - Resumen local por vuelo con duración, distancia GPS, altura máxima y exportación CSV sin coordenadas.
 
 ## [0.1.0] - 2026-12-18
