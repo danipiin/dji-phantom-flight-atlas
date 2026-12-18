@@ -47,4 +47,33 @@ class BrowserDAT(unittest.TestCase):
             js=pathlib.Path(d)/'test.js'
             js.write_text((root/'experimental'/'lector.js').read_text() + CHECK)
             subprocess.run([interpreter,str(js)],timeout=10,check=True)
+    def test_serial_permission_has_no_io(self):
+        interpreter=shutil.which('node') or shutil.which('gjs')
+        if not interpreter:
+            self.skipTest('Node.js or GJS required')
+        root=pathlib.Path(__file__).parent
+        js=(root/'experimental'/'serie.js').read_text() + r"""
+async function verify(){
+  let requests=0, opens=0;
+  const p={getInfo:()=>({usbVendorId:0xfff0,usbProductId:8}),open(){opens++;throw Error('no I/O');}};
+  const api={
+    async requestPort({filters}) {
+      requests++;
+      if(filters.length!==1||filters[0].usbVendorId!==0xfff0||filters[0].usbProductId!==8)throw Error('filter');
+      return p;
+    },
+    async getPorts(){return [{getInfo:()=>({usbVendorId:1,usbProductId:2})},p];}
+  };
+  if((await AtlasSerial.existing(api)).usbId!=='fff0:0008'||requests!==0)throw Error('passive enumeration');
+  if((await AtlasSerial.request(api)).status!=='granted'||requests!==1||opens!==0)throw Error('permission only');
+  if((await AtlasSerial.request({requestPort:async()=>({getInfo:()=>({usbVendorId:1,usbProductId:2})})})).status!=='wrong-device')throw Error('unexpected port');
+  if((await AtlasSerial.request({requestPort:async()=>{throw {name:'NotFoundError'};}})).status!=='not-selected')throw Error('cancel');
+}
+verify().catch(e=>{ if(typeof process !== 'undefined'){console.error(e);process.exitCode=1;}else{logError(e);imports.system.exit(1);}});
+"""
+        with tempfile.TemporaryDirectory() as d:
+            script=pathlib.Path(d)/'serial.js'
+            script.write_text(js,encoding='utf-8')
+            subprocess.run([interpreter,str(script)],timeout=10,check=True)
+
 if __name__=='__main__':unittest.main()

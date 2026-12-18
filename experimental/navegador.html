@@ -12,12 +12,19 @@
 <label id="currentLabel" for="current">Registro actual</label><progress id="current" max="100" value="0"></progress>
 <label id="totalLabel" for="total">Extracción total</label><progress id="total" max="100" value="0"></progress>
 <p id="status" role="status">Abre DJI GO en modo de datos de vuelo y selecciona sus registros.</p>
+<details id="serial-panel" style="border-top:1px solid #45606b;padding-top:10px">
+<summary>Permiso Web Serial (experimental)</summary>
+<p class="muted">Solo detecta y solicita permiso del puerto en modo USB normal. No abre la transmisión ni descarga archivos por serie.</p>
+<div class="actions"><button id="serialRequest">Permitir puerto del Phantom</button><button id="serialCheck">Comprobar permisos</button></div>
+<p class="muted" id="serialStatus" role="status">Comprueba esto cuando no haya una extracción activa en modo de datos de vuelo.</p>
+</details>
 <div id="routes" class="routes"></div>
 </aside><section>
 <svg id="map" viewBox="0 0 1000 650" aria-label="Mapa local de trayectorias GPS"></svg>
 <p id="info" class="muted">Cuadrícula GPS local. Las trayectorias separadas no se unen y no se consulta ningún mapa en línea.</p>
 </section></main>
 <script src="lector.js"></script>
+<script src="serie.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -76,7 +83,7 @@ async function ingest(files){
   if(!ordered.length){$('status').textContent='No hay archivos FLY*.DAT en la selección.';return;}
   paths=[];hidden.clear();colors.clear();draw();$('routes').replaceChildren();
   busy=true;stop=false;
-  for(const id of ['folder','filesButton'])$(id).disabled=true;
+  for(const id of ['folder','filesButton','serialRequest','serialCheck'])$(id).disabled=true;
   $('stop').disabled=false;
   const bytes=ordered.reduce((sum,f)=>sum+f.size,0);
   let done=0, failed=0, complete=0, lastDraw=0;
@@ -110,7 +117,7 @@ async function ingest(files){
       'Listo. '+complete+' registros; '+paths.length+' trayectorias con GPS.';
   } finally{
     busy=false;$('stop').disabled=true;
-    for(const id of ['folder','filesButton'])$(id).disabled=false;
+    for(const id of ['folder','filesButton','serialRequest','serialCheck'])$(id).disabled=false;
   }
 }
 $('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';ingest(files);};
@@ -132,6 +139,22 @@ $('folder').onclick=async()=>{
     if(err.name!=='AbortError')$('status').textContent='No se pudo abrir la carpeta. Prueba «Elegir archivos DAT» y selecciona los registros de la unidad.';
   }
 };
+async function serialPermission(method){
+  $('serialRequest').disabled=true;$('serialCheck').disabled=true;
+  const r=await AtlasSerial[method](navigator.serial);
+  const notices={
+    'unsupported':'Web Serial no está disponible en este contexto. Abre la página como documento principal en Brave, por HTTPS o en un servidor local.',
+    'granted':'Navegador autorizado para DJI Controller '+(r.usbId||'')+'. No se abrió la transmisión ni se descargaron registros.',
+    'not-selected':'No hay un puerto serie seleccionado o autorizado. DJI FLY LOG no es serie: termina primero la extracción y usa el modo USB normal para esta prueba.',
+    'wrong-device':'El puerto seleccionado no coincide con el identificador de DJI verificado.',
+    'denied':'Brave no permite usar Web Serial en este contexto. No se modificó ningún permiso automáticamente.',
+    'error':'No se pudo consultar el permiso del puerto serie.'
+  };
+  $('serialStatus').textContent=notices[r.status];
+  $('serialRequest').disabled=busy;$('serialCheck').disabled=busy;
+}
+$('serialRequest').onclick=()=>serialPermission('request');
+$('serialCheck').onclick=()=>serialPermission('existing');
 draw();
 </script>
 </html>

@@ -3,6 +3,7 @@
 ## [Sin publicar]
 
 - Prototipo de lectura DAT en el navegador, separado del extractor habitual y sin escritura en el USB.
+- Selector experimental de permiso Web Serial para DJI Controller; separado del acceso a registros.
 
 - Resumen local por vuelo con duración, distancia GPS, altura máxima y exportación CSV sin coordenadas.
 
