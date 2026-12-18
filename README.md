@@ -1,0 +1,60 @@
+# Phantom Flight Atlas
+
+**Del registro de vuelo al mapa.** Lee los archivos del DJI Phantom 3 Professional y explora la ruta y la telemetría en tu navegador, sin subir el vuelo completo a ningún servidor.
+
+**DJI Phantom 3 Professional** · **Linux** · **Python 3**
+
+[Inicio rápido](#inicio-rápido) · [Explorar un vuelo](#explorar-un-vuelo) · [Privacidad](#privacidad-y-alcance)
+
+![Visor de Phantom Flight Atlas: una ruta de demostración sobre fotografía aérea, con la lista de vuelos y la tabla GPS al lado](docs/visor-demo.jpg)
+
+*Demostración con datos simulados. Fondo: obra derivada de [PNOA Máxima Actualidad · IGN/CNIG](https://pnoa.ign.es/pnoa-imagen/ortofotos-pnoa-maxima-actualidad) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).*
+
+## Inicio rápido
+
+Necesitas **Linux de escritorio, Python 3, systemd de usuario y UDisks**. No hay paquetes de Python que instalar.
+
+1. Con el dron en tierra y los motores parados, conecta el **micro‑USB del chasis** al ordenador.
+2. En **DJI GO → Ajustes del controlador de vuelo → Ajustes avanzados**, activa el modo de datos de vuelo. El ordenador debería detectar la unidad **DJI FLY LOG**.
+3. Desde la carpeta del proyecto, ejecuta:
+
+   ```bash
+   bash iniciar.sh
+   ```
+
+El mapa se abre en Brave si está instalado; si no, en el navegador predeterminado. Deja el dron conectado: las rutas aparecen mientras se lee el GPS, y la telemetría se añade en una segunda pasada.
+
+## Explorar un vuelo
+
+| Para… | Usa… |
+| :--- | :--- |
+| Pasar entre los diez vuelos más recientes | <kbd>←</kbd> y <kbd>→</kbd>, en el visor o en el teclado |
+| Abrir un vuelo concreto | La lista lateral: despliega un tramo para ver su ruta, coordenadas y gráficas |
+| Ver el terreno bajo la ruta | **Vista aérea** del IGN para España, o la cuadrícula si no tienes conexión |
+| Pausar o buscar vuelos nuevos | **Pausar** y **Reanudar**: primero se buscan novedades, se omiten los registros completos y después se sigue con lo pendiente |
+| Llevarte los datos | Los CSV de coordenadas guardados en local o **Exportar GeoJSON** desde el visor |
+
+Las fichas muestran altura, movimiento, batería, mandos y eventos cuando el registro contiene esos datos. El mapa dibuja aproximadamente un punto por segundo y no rellena los huecos sin señal.
+
+<details>
+<summary><strong>¿Ya tienes una copia de los archivos DAT?</strong></summary>
+
+```bash
+python3 extraer.py --origen /ruta/a/los/DAT
+```
+
+Abre la URL que aparece en la terminal. Para añadir la telemetría de un archivo:
+
+```bash
+python3 telemetria.py --local /ruta/a/FLY123.DAT
+```
+
+</details>
+
+## Privacidad y alcance
+
+- **Los vuelos se procesan en tu equipo.** El visor escucha solo en `127.0.0.1`. No envía comandos al dron ni modifica sus archivos; intenta montar la unidad en solo lectura.
+- **La vista aérea es opcional.** Al activarla, [PNOA / IGN](https://pnoa.ign.es/pnoa-imagen/visualizadores-y-servicios-web) recibe la zona que estás viendo, no tus archivos ni la trayectoria.
+- **El [CSV de demostración](examples/demo-gps.csv) es sintético.** La captura y el CSV no contienen registros de vuelo reales.
+
+Proyecto no oficial de DJI. La detección de tramos es aproximada y no se ha validado con todos los firmwares o modelos.
