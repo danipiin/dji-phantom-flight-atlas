@@ -25,11 +25,11 @@ def event_desc(s):
     if re.search(r'go[ _-]?home|return[ _-]?to[ _-]?home',s,re.I):return "Evento de retorno"
     if re.search(r'low[ _-]?voltage|low[ _-]?battery',s,re.I):return "Aviso de batería"
     return None
-def save(name,series,events,source,signature=None):
+def save(name,series,events,source,signature=None,*,directory=DEST):
     uniq=[]
     for t,label in sorted(events):
         if not any(label==old[1] and t-old[0]<1 for old in uniq[-5:]):uniq.append([round(t,1),label])
-    extraer.atomic(DEST/(name+'.json'),json.dumps({"rows":series,"events":uniq,"source":source,"signature":signature},ensure_ascii=False,separators=(',',':')))
+    extraer.atomic(directory/(name+'.json'),json.dumps({"rows":series,"events":uniq,"source":source,"signature":signature},ensure_ascii=False,separators=(',',':')))
 def csv_index(f):
     series=[]; seen=set(); offset=None
     with f.open(newline='') as h:
@@ -53,12 +53,12 @@ def csv_index(f):
             label=event_desc(l)
             if m and label:events.append((float(m[1])+offset,label))
     save(f.stem,series,events,"DatCon")
-def dat_index(p):
+def dat_index(p,*,directory=DEST):
     series=[];events=[];last=-1; sig=[p.stat().st_size,p.stat().st_mtime_ns]
     tag=p.stem.upper()
-    dest=DEST/(tag+'.json')
+    dest=directory/(tag+'.json')
     try:
-        old=json.loads(dest.read_text())
+        old=json.loads(dest.read_text(encoding='utf-8'))
         if old.get('source')=='DatCon' or old.get('signature')==sig:return
     except (FileNotFoundError,ValueError):pass
     marker=re.compile(rb'\x55(?:.{2}(?:\x2a\x0c|\x44\x11|\x98\x00)|.{4}\x80)',re.S)
@@ -98,7 +98,7 @@ def dat_index(p):
         t=int(row['t'])
         row.update(batt.get(t,batt.get(t-1,{})))
         row.update(rc.get(t,{}))
-    save(tag,series,events,"Telemetría del chasis",sig)
+    save(tag,series,events,"Telemetría del chasis",sig,directory=directory)
 def after_primary():
     # Keep USB bandwidth available for the user's live GPS view.
     state=P/'estado.json'

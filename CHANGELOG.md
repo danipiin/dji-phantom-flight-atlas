@@ -2,6 +2,7 @@
 
 ## [Sin publicar]
 
+- Inicio nativo en Windows, detección de DJI FLY LOG en solo lectura por la aplicación y pruebas de integración en Windows.
 - Resumen local por vuelo con duración, distancia GPS, altura máxima y exportación CSV sin coordenadas.
 
 ## [0.1.0] - 2026-12-18

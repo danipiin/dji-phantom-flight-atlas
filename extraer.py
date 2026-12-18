@@ -2,7 +2,8 @@
 """Read Phantom 3 .DAT flight coordinates newest first; no writes to the DJI volume."""
 import argparse,csv,functools,hmac,http.server,json,math,os,pathlib,re,secrets,struct,threading,time
 P=pathlib.Path(__file__).resolve().parent
-OUT=P/'Registros GPS'
+DATA=P
+OUT=DATA/'Registros GPS'
 SIG=re.compile(rb'\x55.{2}\x2a\x0c',re.S)
 BLOCK=1<<20
 def packets(f):
@@ -29,7 +30,14 @@ def packets(f):
         end=start
 def atomic(p,s):
     tmp=p.with_suffix(p.suffix+'.tmp')
-    tmp.write_text(s,encoding='utf-8'); tmp.replace(p)
+    tmp.write_text(s,encoding='utf-8')
+    for attempt in range(6):
+        try:
+            tmp.replace(p)
+            return
+        except PermissionError:
+            if os.name!='nt' or attempt==5:raise
+            time.sleep(.025 * (attempt+1))
 def make_routes(chunks):
     groups=[]; part=[]; tags=[]; last=None; name=''
     def flush():
@@ -55,9 +63,11 @@ def make_routes(chunks):
             part.append(x); last=x
     flush()
     return groups
-def exporter(src):
-    files=sorted(((int(m[1]),p) for p in src.iterdir()
+def flight_files(src):
+    return sorted(((int(m[1]),p) for p in src.iterdir()
         if (m:=re.fullmatch(r'FLY([0-9]+)\.DAT',p.name,re.I)) and p.is_file()),reverse=True)
+def exporter(src):
+    files=flight_files(src)
     total=sum(p.stat().st_size for _,p in files)
     chunks=[]; errors=[]; done=0
     def publish(msg,finished=False,inflight=0,record=None,number=0,length=0,points=0,processed=0):
@@ -68,7 +78,7 @@ def exporter(src):
         if record:
             state['current']={'name':record,'number':number,'points':points,
                               'percent':round(100*inflight/length,1) if length else 0}
-        atomic(P/'estado.json',json.dumps(state,separators=(',',':'),ensure_ascii=False))
+        atomic(DATA/'estado.json',json.dumps(state,separators=(',',':'),ensure_ascii=False))
     if not files:
         publish('No encontré archivos FLY en esa unidad.',True);return
     publish(f'{len(files)} registros detectados. Leyendo del más reciente al más antiguo…')
@@ -79,7 +89,7 @@ def exporter(src):
         sig=[length,p.stat().st_mtime_ns]
         try:
             if cache.exists() and table.exists():
-                c=json.loads(cache.read_text())
+                c=json.loads(cache.read_text(encoding='utf-8'))
                 if c.get('version')==1 and c.get('file')==sig:
                     gps.extend(c['samples']); done+=length
                     publish(f'{p.stem} · ya extraído',processed=idx);continue
@@ -107,6 +117,9 @@ def exporter(src):
         publish(f'{p.stem} · lectura terminada',processed=idx)
     publish(f'Extracción completada: {len(files)-len(errors)} de {len(files)} registros.',True,processed=len(files))
 def mount_existing():
+    if os.name=='nt':
+        from windows_atlas import find_log_volume
+        return find_log_volume()
     import subprocess
     data=json.loads(subprocess.check_output(['lsblk','-J','-o','LABEL,MOUNTPOINTS,RO'],text=True))
     def visit(ds):
@@ -118,6 +131,7 @@ def mount_existing():
             if p:return p
     return visit(data['blockdevices'])
 def main():
+    global DATA, OUT
     os.umask(0o077)
     ap=argparse.ArgumentParser()
     ap.add_argument('--origen',type=pathlib.Path)
@@ -125,13 +139,23 @@ def main():
     ap.add_argument('--ver',action='store_true',help='Abre el mapa guardado sin leer el dron')
     ap.add_argument('--control',action='store_true')
     ap.add_argument('--demo',action='store_true',help='Abre tres vuelos simulados sin leer ni escribir registros locales')
+    ap.add_argument('--abrir',action='store_true',help='Abre el visor en el navegador predeterminado')
     a=ap.parse_args()
+    if os.name=='nt' and a.control:
+        ap.error('--control requiere los servicios de Linux')
+    if os.name=='nt' and not a.demo:
+        import sys
+        from windows_atlas import data_dir
+        if sys.version_info < (3, 11):
+            ap.error('El modo Windows requiere Python 3.11 o posterior')
+        DATA=data_dir().resolve()
+        OUT=DATA/'Registros GPS'
     if a.demo and (a.control or a.ver or a.origen):
         ap.error('--demo no se combina con --control, --ver o --origen')
     if a.demo:
         from demo import fixtures
         demo_state,demo_telemetry=fixtures()
-    else:
+    elif os.name!='nt':
         OUT.mkdir(exist_ok=True)
     if a.control: import control_mapa
     token=secrets.token_urlsafe(24)
@@ -160,9 +184,9 @@ def main():
                     if d is None:self.send_error(404);return
                 body=json.dumps(d,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode('utf-8')
             else:
-                p=P/'estado.json'
+                p=DATA/'estado.json'
                 if asset.startswith('telemetria/'):
-                    p=P/'Telemetría'/asset.split('/')[-1]
+                    p=DATA/'Telemetría'/asset.split('/')[-1]
                     if not p.exists():self.send_error(404);return
                     body=p.read_bytes()
                 else:
@@ -185,12 +209,35 @@ def main():
         def log_message(self,*a):pass
     srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Serve)
     url=f'http://127.0.0.1:{srv.server_port}/{token}/'
-    if not a.demo:atomic(P/a.enlace,'[InternetShortcut]\nURL='+url+'\n')
+    src=None
+    lock=None
+    if os.name=='nt' and not a.demo:
+        import msvcrt
+        try:
+            src=(a.origen or (None if a.ver else mount_existing()))
+            if a.origen and not a.origen.is_dir():
+                ap.error('--origen debe indicar una carpeta o unidad existente')
+            if src and DATA.is_relative_to(src.resolve()):
+                ap.error('La carpeta de datos no puede estar dentro de la unidad o carpeta de origen')
+            OUT.mkdir(parents=True,exist_ok=True)
+            lock=(DATA/'atlas.lock').open('a+b')
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        except OSError as e:
+            ap.error(f'No se pudo acceder al origen o abrir los datos locales. ¿Hay otra ventana de Atlas activa? {e}')
+    if not a.demo:
+        target=DATA/a.enlace
+        if os.name=='nt' and target.parent.resolve()!=DATA:
+            ap.error('--enlace solo admite un nombre de archivo en Windows')
+        atomic(target,'[InternetShortcut]\nURL='+url+'\n')
     print(url,flush=True)
+    if a.abrir:
+        import webbrowser
+        threading.Thread(target=webbrowser.open,args=(url,),daemon=True).start()
     if not (a.ver or a.demo):
-        src=a.origen or mount_existing()
+        if os.name!='nt':
+            src=a.origen or mount_existing()
         own_dev=None
-        if not src and not a.origen:
+        if os.name!='nt' and not src and not a.origen:
             import subprocess
             for dev in pathlib.Path('/dev/disk/by-label').glob('DJI*FLY*LOG'):
                 device=dev.resolve()
@@ -205,11 +252,19 @@ def main():
         def work():
             try:
                 if not src or not src.is_dir():
-                    atomic(P/'estado.json',json.dumps({'status':'No se detectó DJI FLY LOG. Conecta el dron en modo de datos de vuelo y vuelve a abrir el extractor.','routes':[],'done':True}))
+                    atomic(DATA/'estado.json',json.dumps({'status':'No se detectó DJI FLY LOG. Conecta el dron en modo de datos de vuelo y vuelve a abrir el extractor.','routes':[],'done':True}))
                     return
                 exporter(src)
+                if os.name=='nt':
+                    from telemetria import dat_index
+                    dest=DATA/'Telemetría'
+                    dest.mkdir(exist_ok=True)
+                    for _,record in flight_files(src):
+                        try:dat_index(record,directory=dest)
+                        except (OSError,ValueError,IndexError) as e:
+                            print(f'{record.name} · telemetría no disponible: {e}',flush=True)
             except Exception as e:
-                atomic(P/'estado.json',json.dumps({'status':f'La extracción se interrumpió: {e}','routes':[],'done':True}))
+                atomic(DATA/'estado.json',json.dumps({'status':f'La extracción se interrumpió: {e}','routes':[],'done':True}))
             finally:
                 if own_dev:
                     import subprocess
@@ -218,4 +273,7 @@ def main():
     if a.control:threading.Thread(target=control_mapa.watch,daemon=True).start()
     try: srv.serve_forever()
     except KeyboardInterrupt: pass
+    finally:
+        srv.server_close()
+        if lock:lock.close()
 if __name__=='__main__':main()
