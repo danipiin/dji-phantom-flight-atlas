@@ -14,27 +14,63 @@ details[open]{border-color:#76d6c6}.telemetry{padding:0 10px 10px}
 .spark{margin:8px 0;padding:7px;background:#132731;border-radius:5px;font-size:12px}.spark svg{width:100%;height:44px;display:block}
 .chartlabel{display:flex;justify-content:space-between;gap:7px}.muted{color:#bdd0db}
 .progress-label{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}#file-percent{accent-color:#7bbfff}#records-summary,#file-points{min-height:1em}
+.flight-row{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;gap:3px}
+.flight-row details{min-width:0}.route-toggle{display:flex;align-items:center;justify-content:center;min-height:38px;margin-top:6px;cursor:pointer}
+.route-toggle input,.close-link input{width:16px;height:16px;accent-color:#73e4ce}
+.close-link{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px;color:#c4dce6}
+.near-link{stroke:#f2f7fa;stroke-opacity:.8;stroke-width:2;stroke-dasharray:5 6;vector-effect:non-scaling-stroke;pointer-events:none}
 </style>
 <header><h1>Phantom Flight Atlas · DJI Phantom 3</h1><p class="sub">Del registro más reciente al más antiguo · Georreferenciado · Procesamiento local</p></header>
 <main><aside><div class="progress-label"><label for="progress">Extracción total</label><span id="total-pct">0 %</span></div>
 <progress id="progress" max="100" value="0"></progress><p id="records-summary" class="legend"></p>
-<div id="file-progress" hidden><div class="progress-label"><label id="file-label" for="file-percent">Registro actual</label><span id="file-pct">0 %</span></div><progress id="file-percent" max="100" value="0"></progress><p id="file-points" class="legend"></p></div><p id="status" role="status">Conectando…</p><div class="navrow"><button id="pause" disabled>Pausar</button><button id="resume" disabled>Reanudar</button></div><p id="count" class="legend"></p><div id="list"></div></aside>
+<div id="file-progress" hidden><div class="progress-label"><label id="file-label" for="file-percent">Registro actual</label><span id="file-pct">0 %</span></div><progress id="file-percent" max="100" value="0"></progress><p id="file-points" class="legend"></p></div><p id="status" role="status">Conectando…</p><div class="navrow"><button id="pause" disabled>Pausar</button><button id="resume" disabled>Reanudar</button></div><p id="count" class="legend"></p><div class="navrow"><button id="markAll">Marcar todos</button><button id="markNone">Desmarcar todos</button></div><label class="close-link"><input id="nearby" type="checkbox" checked> Enlazar cercanos (hasta 100 m)</label><div id="list"></div></aside>
 <section><div class="toolbar"><button id="newer" aria-label="Vuelo más reciente" disabled>←</button><strong id="index">0 de 0</strong><button id="older" aria-label="Vuelo anterior" disabled>→</button><button id="all">Últimos 10</button><button id="allFlights">Todos los vuelos</button><button id="air" aria-pressed="false" title="Solicita al IGN una imagen de la zona visible; no envía las rutas">Vista aérea</button><a id="airCredit" href="https://pnoa.ign.es/pnoa-imagen/visualizadores-y-servicios-web" target="_blank" rel="noopener noreferrer" hidden>© PNOA · IGN</a><button id="plus" aria-label="Acercar">+</button><button id="minus" aria-label="Alejar">−</button><button id="reset">Encajar mapa</button><button id="geo" title="Exporta las trayectorias que se ven ahora">Exportar vista</button><a id="osm" target="_blank" rel="noopener noreferrer" hidden>Ver zona en OpenStreetMap ↗</a></div>
-<svg id="map" viewBox="0 0 1000 680" aria-label="Mapa interactivo con las trayectorias GPS"></svg><div id="info" class="legend">● Inicio · ■ Final · Pulsa un extremo para consultar sus coordenadas. El enlace externo abre solo la zona, no sube tus registros.</div></section></main>
+<svg id="map" viewBox="0 0 1000 680" aria-label="Mapa interactivo con las trayectorias GPS"></svg><div id="info" class="legend">● Inicio · ■ Final · Línea punteada: proximidad, no trayecto · Pulsa un extremo para consultar sus coordenadas. El enlace externo abre solo la zona, no sube tus registros.</div></section></main>
 <script>
 'use strict';
 const $=s=>document.getElementById(s), S='http://www.w3.org/2000/svg', W=1000,H=680;
-const colors=['#68edc4','#ffcb69','#84baff','#fa99ae','#ceb1fc','#fbab74'];
-let routes=[],archive=[],active=null,overview=false,air=false,z=1,ox=0,oy=0,drag=null,previous='';
+const colors=['#68edc4','#ffcb69','#84baff','#fa99ae','#ceb1fc','#fbab74','#c9ed73','#58ccff','#ff91da','#9fe8ff','#ead1a0','#b6adff'];
+const hiddenFlights=new Set(),flightColors=new Map();const NEARBY_METERS=100;
+function routeColor(id){
+ if(!flightColors.has(id)){const i=flightColors.size;flightColors.set(id,colors[i]??('hsl('+((i*137.508)%360).toFixed(2)+' 78% '+(i%2===0?'70%':'62%')+')'));}
+ return flightColors.get(id);
+}
+let routes=[],archive=[],active=null,overview='all',air=false,z=1,ox=0,oy=0,drag=null,previous='';
 const svg=$('map');
 function mk(tag,attrs={},txt){const el=document.createElementNS(S,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(txt!=null)el.textContent=txt;svg.append(el);return el}
 function fit(){z=1;ox=oy=0;draw()}
-function visibleRoutes(){return overview==='all'?archive:overview==='recent'?routes:archive.filter(r=>r.id===active)}
+function visibleRoutes(){
+ const selected=overview==='all'?archive:overview==='recent'?routes:archive.filter(r=>r.id===active);
+ return selected.filter(r=>!hiddenFlights.has(r.id));
+}
+function distanceMeters(a,b){
+ const rad=Math.PI/180, da=(b[0]-a[0])*rad, db=(b[1]-a[1])*rad;
+ const h=Math.sin(da/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(db/2)**2;
+ return 12742000*Math.asin(Math.sqrt(Math.max(0,Math.min(1,h))));
+}
+function nearbyLinks(shown){
+ const visible=new Set(shown.map(r=>r.id)),links=[];
+ // Archive is newest first. Only link actual neighbours, never across a hidden route.
+ for(let i=1;i<archive.length;i++){
+   const older=archive[i], newer=archive[i-1];
+   if(!visible.has(older.id)||!visible.has(newer.id))continue;
+   const from=older.points.at(-1),to=newer.points[0];
+   if(!from||!to)continue;
+   const meters=distanceMeters(from,to);
+   if(meters>1&&meters<=NEARBY_METERS)links.push({from,to,meters});
+ }
+ return links;
+}
+function toggleRoute(id,yes){
+ if(yes)hiddenFlights.delete(id);else hiddenFlights.add(id);
+ if(!overview)overview='all';
+ list();fit();
+}
 function draw(){
  svg.replaceChildren();
  const shown=visibleRoutes();
  const points=shown.flatMap(r=>r.points);
- if(!points.length){mk('text',{x:W/2,y:H/2,'text-anchor':'middle'},'Esperando una trayectoria con GPS válido…');$('osm').hidden=true;return}
+ if(!points.length){mk('text',{x:W/2,y:H/2,'text-anchor':'middle'},(archive.length?'No hay vuelos visibles. Marca una casilla para mostrarlos.':'Esperando una trayectoria con GPS válido…'));$('osm').hidden=true;return}
  let lo=Infinity,hi=-Infinity,s=Infinity,n=-Infinity;
  for(const p of points){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1]);s=Math.min(s,p[0]);n=Math.max(n,p[0])}
  const lat=(s+n)/2,lon=(lo+hi)/2,C=Math.max(.01,Math.cos(lat*Math.PI/180));
@@ -62,8 +98,13 @@ function draw(){
  const bar=nice(60/scale*111195), px=bar*scale/111195;
  mk('line',{x1:26,x2:26+px,y1:H-30,y2:H-30,stroke:'#fff','stroke-width':3});mk('text',{x:26,y:H-39},bar>=1000?bar/1000+' km':bar+' m');
  mk('text',{x:W-36,y:37},'▲ N');
+ if($('nearby').checked)for(const l of nearbyLinks(shown)){
+   const [x1,y1]=xy(l.from[0],l.from[1]),[x2,y2]=xy(l.to[0],l.to[1]);
+   const line=mk('line',{x1,y1,x2,y2,class:'near-link'});
+   const title=document.createElementNS(S,'title');title.textContent='Proximidad: '+Math.round(l.meters)+' m. No es una trayectoria registrada.';line.append(title);
+ }
  for(const r of shown.slice().reverse()){
-   const col=colors[archive.indexOf(r)%colors.length];
+   const col=routeColor(r.id);
    const coords=r.points.map(p=>xy(p[0],p[1]));
    mk('polyline',{points:coords.map(x=>x.map(n=>n.toFixed(2)).join(',')).join(' '),class:'line',stroke:col});
    for(const [i,label] of [[0,'Inicio'],[coords.length-1,'Final']]){
@@ -73,7 +114,7 @@ function draw(){
    }
  }
 }
-function select(id){overview=false;active=id;list();fit()}
+function select(id){overview=false;active=id;hiddenFlights.delete(id);list();fit()}
 function step(by){
  if(!routes.length)return;
  const i=overview?-1:routes.findIndex(r=>r.id===active);
@@ -148,7 +189,7 @@ const pages=new Map(), pageSize=75;
 function element(tag,txt){let el=document.createElement(tag);if(txt!=null)el.textContent=txt;return el}
 function duration(x){return Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0')}
 function list(){
- const el=$('list'), focus=document.activeElement?.dataset?.flight, scroll=$('list').parentElement.scrollTop;
+ const el=$('list'), focused=document.activeElement?.dataset, focus=focused?.flight, focusToggle=focused?.flightToggle, scroll=$('list').parentElement.scrollTop;
  el.replaceChildren();
  const current=routes.findIndex(r=>r.id===active);
  $('index').textContent=overview?visibleRoutes().length+' rutas':(current<0&&active?'Archivo':(current+1)+' de '+routes.length);
@@ -156,10 +197,19 @@ function list(){
  $('allFlights').classList.toggle('on',overview==='all');
  $('newer').disabled=!routes.length||(!overview&&current===0);
  $('older').disabled=!routes.length||(!overview&&current===routes.length-1);
- $('count').textContent=archive.length+' trayectorias detectadas · Todas en orden reciente';
- for(const [i,r] of archive.entries()){
+ $('count').textContent=visibleRoutes().length+' de '+archive.length+' trayectorias visibles';
+ $('markAll').disabled=!archive.length;
+ $('markNone').disabled=!archive.length;
+ for(const r of archive){
    const d=element('details'),s=element('summary',r.logs+' · '+duration(r.seconds)+(r.preview?' · copia local':''));
-   s.dataset.flight=r.id;s.style.color=colors[i%colors.length];d.append(s);
+   s.dataset.flight=r.id;s.style.color=routeColor(r.id);d.append(s);
+   const row=element('div');row.className='flight-row';
+   const label=element('label');label.className='route-toggle';
+   const check=element('input');check.type='checkbox';check.checked=!hiddenFlights.has(r.id);
+   check.dataset.flightToggle=r.id;
+   check.setAttribute('aria-label','Mostrar '+r.logs+' · '+duration(r.seconds));
+   check.onchange=()=>toggleRoute(r.id,check.checked);
+   label.append(check);row.append(label,d);el.append(row);
    const expanded=r.id===active&&!overview;d.open=expanded;
    s.onclick=e=>{e.preventDefault();if(expanded){active=null;overview='recent';list();draw()}else select(r.id)};
    if(expanded){
@@ -176,7 +226,7 @@ function list(){
         b.onclick=()=>{tabs.set(r.id,id);list()};bar.append(b);
       }
       panel.append(bar);
-      if(tab!=='gps'){const area=element('div');panel.append(area);d.append(panel);el.append(d);detailsPane(area,r,tab);continue;}
+      if(tab!=='gps'){const area=element('div');panel.append(area);d.append(panel);detailsPane(area,r,tab);continue;}
       for(const line of ['Inicio: '+start[0].toFixed(6)+', '+start[1].toFixed(6),'Final: '+end[0].toFixed(6)+', '+end[1].toFixed(6)]){
         const p=element('p',line);p.className='legend';panel.append(p);
       }
@@ -194,11 +244,14 @@ function list(){
       prev.onclick=()=>{pages.set(r.id,page-1);list()};next.onclick=()=>{pages.set(r.id,page+1);list()};
       nav.append(prev,element('small',(page+1)+' / '+totalPages),next);panel.append(nav);d.append(panel);
    }
-   el.append(d);
  }
  $('list').parentElement.scrollTop=scroll;
+ if(focusToggle)for(const e of el.querySelectorAll('input'))if(e.dataset.flightToggle===focusToggle)e.focus({preventScroll:true});
  if(focus)for(const e of el.querySelectorAll('summary'))if(e.dataset.flight===focus)e.focus({preventScroll:true});
 }
+$('markAll').onclick=()=>{hiddenFlights.clear();overview='all';list();fit()};
+$('markNone').onclick=()=>{for(const r of archive)hiddenFlights.add(r.id);overview='all';list();fit()};
+$('nearby').onchange=draw;
 $('all').onclick=()=>{overview='recent';list();fit()};$('allFlights').onclick=()=>{overview='all';list();fit()};$('reset').onclick=fit;$('plus').onclick=()=>{z=Math.min(80,z*1.35);draw()};$('minus').onclick=()=>{z=Math.max(.15,z/1.35);draw()};
 function cursor(e){const p=new DOMPoint(e.clientX,e.clientY);return p.matrixTransform(svg.getScreenCTM().inverse())}
 svg.addEventListener('wheel',e=>{e.preventDefault();const p=cursor(e),k=e.deltaY<0?1.2:1/1.2,v=Math.min(80,Math.max(.15,z*k));ox=p.x-W/2-(p.x-W/2-ox)*v/z;oy=p.y-H/2-(p.y-H/2-oy)*v/z;z=v;draw()},{passive:false});

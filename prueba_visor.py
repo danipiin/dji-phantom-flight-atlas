@@ -16,6 +16,24 @@ createElementNS(ns,t){return new E(t);},createElement(t){return new E(t);},addEv
 ASSERTIONS = """
 archive=Array.from({length:13},(_,i)=>({id:''+i,logs:'TEST '+i,seconds:10,
  points:[[40.40+i*.01,-3.70,2,1],[40.401+i*.01,-3.701,2,10]]}));routes=archive.slice(0,10);
+if(overview!=='all'||visibleRoutes().length!==13)throw Error('All routes must be visible initially');
+list();
+const input0=$('list').querySelectorAll('input')[0];
+if(!input0.checked)throw Error('Route filters are checked initially');
+const colorsSeen=new Set(archive.map(r=>routeColor(r.id)));
+if(colorsSeen.size!==13)throw Error('Colors must not repeat through 13 routes');
+input0.checked=false;input0.onchange();
+if(visibleRoutes().length!==12)throw Error('Checkbox must remove just one flight');
+$('markNone').onclick();
+if(visibleRoutes().length!==0)throw Error('Uncheck all');
+$('markAll').onclick();
+if(visibleRoutes().length!==13)throw Error('Check all');
+archive[1].points.at(-1)[0]=archive[0].points[0][0]+.0001;
+archive[1].points.at(-1)[1]=archive[0].points[0][1];
+if(nearbyLinks(visibleRoutes()).length!==1)throw Error('Only adjacent nearby endpoints are linked');
+toggleRoute(archive[1].id,false);
+if(nearbyLinks(visibleRoutes()).length!==0)throw Error('A hidden flight cannot be linked');
+$('markAll').onclick();
 $('allFlights').onclick();
 if(visibleRoutes().length!==13 || svg.querySelectorAll('polyline').length!==13)
  throw Error('All 13 flights should render independently');

@@ -4,7 +4,7 @@
 
 **DJI Phantom 3 Professional** · **Linux** · **Python 3**
 
-[Probar sin dron](#probar-sin-dron) · [Inicio rápido](#inicio-rápido) · [Explorar un vuelo](#explorar-un-vuelo) · [Privacidad](#privacidad-y-alcance)
+[Probar sin dron](#probar-sin-dron) · [Inicio rápido](#inicio-rápido) · [Explorar un vuelo](#explorar-un-vuelo) · [Cambios](CHANGELOG.md) · [Privacidad](#privacidad-y-alcance)
 
 ![Visor de Phantom Flight Atlas: una ruta de demostración sobre fotografía aérea, con la lista de vuelos y la tabla GPS al lado](docs/visor-demo.jpg)
 
@@ -37,11 +37,13 @@ El mapa se abre en Brave si está instalado; si no, en el navegador predetermina
 | Para… | Usa… |
 | :--- | :--- |
 | Pasar entre los diez vuelos más recientes | <kbd>←</kbd> y <kbd>→</kbd>, en el visor o en el teclado |
-| Comparar todos los vuelos | **Todos los vuelos** superpone todas las trayectorias como líneas independientes; **Últimos 10** vuelve a la vista corta |
+| Comparar todos los vuelos | **Todos los vuelos** muestra cada ruta con su color y todas las casillas marcadas de entrada. Desmarca las que quieras ocultar; **Últimos 10** vuelve a la vista corta |
 | Abrir un vuelo concreto | La lista lateral: despliega un tramo para ver su ruta, coordenadas y gráficas |
 | Ver el terreno bajo la ruta | **Vista aérea** del IGN para España, o la cuadrícula si no tienes conexión |
 | Pausar o buscar vuelos nuevos | **Pausar** y **Reanudar**: primero se buscan novedades, se omiten los registros completos y después se sigue con lo pendiente |
 | Llevarte los datos | Los CSV de coordenadas guardados en local o **Exportar vista** para descargar en GeoJSON las rutas que estás viendo |
+
+Activa o desactiva **Enlazar cercanos** para ver una línea punteada cuando entre el final y el inicio de dos vuelos consecutivos haya hasta 100 m. Esa línea indica proximidad y no se incluye como trayectoria en el GeoJSON.
 
 Las fichas muestran altura, movimiento, batería, mandos y eventos cuando el registro contiene esos datos. El mapa dibuja aproximadamente un punto por segundo y no rellena los huecos sin señal.
 
