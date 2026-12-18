@@ -72,6 +72,22 @@ python3 resumen.py --demo
 
 El resumen incluye duración, distancia estimada entre muestras GPS, altura relativa máxima y número de puntos de cada tramo. No une saltos entre vuelos ni incluye coordenadas individuales en el CSV. El archivo, si ya existe, no se sobrescribe.
 
+## Lectura en el navegador (experimental)
+
+Como alternativa al visor principal, abre `experimental/navegador.html` desde una copia local del repositorio. No requiere Python ni servidor.
+
+1. Pon el Phantom en modo de datos de vuelo. El sistema debe mostrar **DJI FLY LOG** como unidad.
+2. Pulsa **Seleccionar carpeta** y concede acceso de lectura solo a esa unidad. Si Brave no permite elegir la raíz, usa **Elegir archivos DAT** y selecciónalos en la unidad.
+3. Los archivos se leen del más reciente al más antiguo, y el mapa y las dos barras se actualizan durante la lectura.
+
+Este modo no utiliza WebUSB: [la especificación protege las interfaces de almacenamiento masivo](https://wicg.github.io/webusb/#protected-interface-classes). Usa el selector de archivos o la [File System Access API](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access). No modifica el USB ni la extracción habitual. Solo dibuja coordenadas GPS en una cuadrícula local; no restaura la selección tras cerrar la pestaña ni guarda telemetría.
+
+### Permiso Web Serial (diagnóstico experimental)
+
+En la misma página de pruebas, abre **Permiso Web Serial** y pulsa **Permitir puerto del Phantom**. Brave muestra su propio selector y solo se solicita el identificador USB `fff0:0008`, observado como puerto serie **DJI Controller** en modo USB normal. **Comprobar permisos** no solicita permisos nuevos ni abre el puerto.
+
+No cambies de modo mientras el visor normal está leyendo. En modo de datos de vuelo, el Phantom presenta **DJI FLY LOG** como almacenamiento y no aparece en el selector serie. El diagnóstico no abre la transmisión ni usa un protocolo no documentado para extraer los DAT. La lectura de registros sigue siendo mediante el selector de archivos o el extractor habitual. Consulta la [documentación de Web Serial](https://developer.chrome.com/docs/capabilities/serial?hl=es).
+
 ## Privacidad y alcance
 
 - **Los vuelos se procesan en tu equipo.** El visor escucha solo en `127.0.0.1`. No envía comandos al dron ni modifica sus archivos; intenta montar la unidad en solo lectura.

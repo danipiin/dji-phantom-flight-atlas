@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Phantom Flight Atlas · Navegador experimental</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e3eff4;background:#14212b;font:16px system-ui}header{padding:20px;border-bottom:1px solid #45606b}h1{font-size:23px;margin:0}p{line-height:1.55}.badge{color:#8debd0;font-size:13px;font-weight:600}main{display:grid;grid-template-columns:300px 1fr;min-height:75vh}aside{padding:18px;border-right:1px solid #45606b}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0 16px}button,.pick{padding:7px;background:#224456;border:1px solid #60879a;border-radius:6px;color:#eff8fc;cursor:pointer}button:disabled{opacity:.5;cursor:default}input:focus-visible,button:focus-visible{outline:2px solid #f1d88a}label{display:block;font-size:13px}progress{width:100%;margin-bottom:8px;accent-color:#72e6c6}.muted{color:#bad0db;font-size:13px}.routes label{padding:4px 0;display:flex;align-items:center;gap:7px}.routes{max-height:42vh;overflow:auto}#map{display:block;width:100%;height:70vh;background:#1a303b}#info{margin:12px}.route{fill:none;stroke-width:3;vector-effect:non-scaling-stroke}text{fill:#cbdee6;font:15px system-ui}@media(max-width:710px){main{grid-template-columns:1fr}#map{height:55vh}.routes{max-height:23vh}}
+</style>
+<header><span class="badge">MODO EXPERIMENTAL · SOLO LECTURA</span><h1>Phantom Flight Atlas en el navegador</h1><p class="muted">Selecciona la unidad DJI FLY LOG o archivos FLY*.DAT. Se procesan aquí mismo, sin instalar nada ni subirlos.</p></header>
+<main><aside>
+<div class="actions"><button id="folder">Seleccionar carpeta</button><button id="filesButton">Elegir archivos DAT</button><button id="stop" disabled>Cancelar lectura</button></div>
+<input id="files" type="file" accept=".dat" multiple hidden>
+<label id="currentLabel" for="current">Registro actual</label><progress id="current" max="100" value="0"></progress>
+<label id="totalLabel" for="total">Extracción total</label><progress id="total" max="100" value="0"></progress>
+<p id="status" role="status">Abre DJI GO en modo de datos de vuelo y selecciona sus registros.</p>
+<details id="serial-panel" style="border-top:1px solid #45606b;padding-top:10px">
+<summary>Permiso Web Serial (experimental)</summary>
+<p class="muted">Solo detecta y solicita permiso del puerto en modo USB normal. No abre la transmisión ni descarga archivos por serie.</p>
+<div class="actions"><button id="serialRequest">Permitir puerto del Phantom</button><button id="serialCheck">Comprobar permisos</button></div>
+<p class="muted" id="serialStatus" role="status">Comprueba esto cuando no haya una extracción activa en modo de datos de vuelo.</p>
+</details>
+<div id="routes" class="routes"></div>
+</aside><section>
+<svg id="map" viewBox="0 0 1000 650" aria-label="Mapa local de trayectorias GPS"></svg>
+<p id="info" class="muted">Cuadrícula GPS local. Las trayectorias separadas no se unen y no se consulta ningún mapa en línea.</p>
+</section></main>
+<script src="lector.js"></script>
+<script src="serie.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const S='http://www.w3.org/2000/svg', W=1000,H=650;
+let paths=[], stop=false, busy=false;
+const hidden=new Set(), colors=new Map();
+function shade(id){
+  if(!colors.has(id))colors.set(id,'hsl('+((colors.size*137.5+163)%360)+' 80% 70%)');
+  return colors.get(id);
+}
+function shape(tag,attrs={},text){
+  const n=document.createElementNS(S,tag);
+  Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));
+  if(text)n.textContent=text;
+  $('map').append(n);return n;
+}
+function draw(){
+  $('map').replaceChildren();
+  const shown=paths.filter(r=>!hidden.has(r.id));
+  const all=shown.flatMap(r=>r.points);
+  if(!all.length){shape('text',{x:W/2,y:H/2,'text-anchor':'middle'},'No hay trayectorias visibles todavía.');return;}
+  let minLat=90,maxLat=-90,minLon=180,maxLon=-180;
+  for(const p of all){minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);}
+  const lat=(minLat+maxLat)/2,lon=(minLon+maxLon)/2,C=Math.max(.01,Math.cos(lat*Math.PI/180));
+  const scale=Math.min((W-105)/Math.max(.00025,(maxLon-minLon)*C),(H-95)/Math.max(.00025,maxLat-minLat));
+  const xy=p=>[W/2+(p.lon-lon)*C*scale,H/2-(p.lat-lat)*scale];
+  for(let i=100;i<W;i+=100){
+    shape('line',{x1:i,x2:i,y1:0,y2:H,stroke:'#365563'});
+    shape('text',{x:i+4,y:24},(lon+(i-W/2)/(C*scale)).toFixed(5)+'°');
+  }
+  for(let i=100;i<H;i+=100){
+    shape('line',{x1:0,x2:W,y1:i,y2:i,stroke:'#365563'});
+    shape('text',{x:5,y:i-6},(lat-(i-H/2)/scale).toFixed(5)+'°');
+  }
+  for(const r of shown.slice().reverse()){
+    const color=shade(r.id);
+    shape('polyline',{points:r.points.map(p=>xy(p).map(v=>v.toFixed(2)).join(',')).join(' '),class:'route',stroke:color});
+    const p=r.points[0],[x,y]=xy(p);
+    shape('circle',{cx:x,cy:y,r:5,fill:color});
+  }
+}
+function refresh(records){
+  paths=AtlasDAT.trajectories(records); draw();
+  const list=$('routes');list.replaceChildren();
+  for(const route of paths){
+    const row=document.createElement('label'), check=document.createElement('input');
+    check.type='checkbox';check.checked=!hidden.has(route.id);
+    check.onchange=()=>{if(check.checked)hidden.delete(route.id);else hidden.add(route.id);draw();};
+    row.style.color=shade(route.id);row.append(check,route.names.join(' / ')+' · '+Math.round(route.duration)+' s');
+    list.append(row);
+  }
+}
+async function ingest(files){
+  if(busy)return;
+  const ordered=AtlasDAT.newestFirst(files);
+  if(!ordered.length){$('status').textContent='No hay archivos FLY*.DAT en la selección.';return;}
+  paths=[];hidden.clear();colors.clear();draw();$('routes').replaceChildren();
+  busy=true;stop=false;
+  for(const id of ['folder','filesButton','serialRequest','serialCheck'])$(id).disabled=true;
+  $('stop').disabled=false;
+  const bytes=ordered.reduce((sum,f)=>sum+f.size,0);
+  let done=0, failed=0, complete=0, lastDraw=0;
+  const records=[];
+  try {
+    for(const [i,f] of ordered.entries()){
+      if(stop)break;
+      const record={name:f.name.toUpperCase().replace(/\.DAT$/,''),points:[]};records.push(record);
+      $('status').textContent='Leyendo '+f.name+' ('+(i+1)+'/'+ordered.length+').';
+      $('current').value=0;
+      try{
+        for await(const block of AtlasDAT.reverseDAT(f,{cancelled:()=>stop})){
+          record.points.push(...block.samples);
+          const fp=f.size?100*block.consumed/f.size:0, tp=bytes?100*(done+block.consumed)/bytes:0;
+          $('current').value=fp;$('total').value=tp;
+          $('currentLabel').textContent=f.name+' · '+fp.toFixed(0)+' %';
+          $('totalLabel').textContent='Extracción total · '+tp.toFixed(0)+' %';
+          const now=performance.now();
+          if(now-lastDraw>=250){lastDraw=now;refresh(records);}
+        }
+        if(!stop){done+=f.size;complete++;}
+      }catch(err){
+        failed++;
+        $('status').textContent='No se pudo leer '+f.name+'. Comprueba la unidad o selecciona de nuevo.';
+        break;
+      }
+      refresh(records);
+    }
+    $('status').textContent=stop?'Lectura cancelada. Conservas en pantalla lo que ya se leyó.':
+      failed?'Lectura interrumpida. '+complete+' archivos completos; vuelve a seleccionar la unidad para reintentar.':
+      'Listo. '+complete+' registros; '+paths.length+' trayectorias con GPS.';
+  } finally{
+    busy=false;$('stop').disabled=true;
+    for(const id of ['folder','filesButton','serialRequest','serialCheck'])$(id).disabled=false;
+  }
+}
+$('files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';ingest(files);};
+$('filesButton').onclick=()=>$('files').click();
+$('stop').onclick=()=>{stop=true;};
+$('folder').onclick=async()=>{
+  if(typeof window.showDirectoryPicker!=='function'){
+    $('status').textContent='Este navegador no ofrece permiso de carpeta. Usa «Elegir archivos DAT».';
+    return;
+  }
+  try{
+    const handle=await window.showDirectoryPicker({mode:'read'});
+    const files=[];
+    for await(const entry of handle.values()){
+      if(entry.kind==='file'&&/^FLY[0-9]{1,8}\.DAT$/i.test(entry.name))files.push(await entry.getFile());
+    }
+    await ingest(files);
+  }catch(err){
+    if(err.name!=='AbortError')$('status').textContent='No se pudo abrir la carpeta. Prueba «Elegir archivos DAT» y selecciona los registros de la unidad.';
+  }
+};
+async function serialPermission(method){
+  $('serialRequest').disabled=true;$('serialCheck').disabled=true;
+  const r=await AtlasSerial[method](navigator.serial);
+  const notices={
+    'unsupported':'Web Serial no está disponible en este contexto. Abre la página como documento principal en Brave, por HTTPS o en un servidor local.',
+    'granted':'Navegador autorizado para DJI Controller '+(r.usbId||'')+'. No se abrió la transmisión ni se descargaron registros.',
+    'not-selected':'No hay un puerto serie seleccionado o autorizado. DJI FLY LOG no es serie: termina primero la extracción y usa el modo USB normal para esta prueba.',
+    'wrong-device':'El puerto seleccionado no coincide con el identificador de DJI verificado.',
+    'denied':'Brave no permite usar Web Serial en este contexto. No se modificó ningún permiso automáticamente.',
+    'error':'No se pudo consultar el permiso del puerto serie.'
+  };
+  $('serialStatus').textContent=notices[r.status];
+  $('serialRequest').disabled=busy;$('serialCheck').disabled=busy;
+}
+$('serialRequest').onclick=()=>serialPermission('request');
+$('serialCheck').onclick=()=>serialPermission('existing');
+draw();
+</script>
+</html>
