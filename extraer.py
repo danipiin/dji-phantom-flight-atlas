@@ -60,16 +60,20 @@ def exporter(src):
         if (m:=re.fullmatch(r'FLY([0-9]+)\.DAT',p.name,re.I)) and p.is_file()),reverse=True)
     total=sum(p.stat().st_size for _,p in files)
     chunks=[]; errors=[]; done=0
-    def publish(msg,finished=False,inflight=0):
+    def publish(msg,finished=False,inflight=0,record=None,number=0,length=0,points=0,processed=0):
         routes=make_routes(chunks)
         state={'status':msg, 'done':finished,'routes':routes,'errors':errors,
-               'percent':round(100*(done+inflight)/total,1) if total else 0}
+               'percent':round(100*(done+inflight)/total,1) if total else 0,
+               'records':{'processed':processed,'total':len(files)}}
+        if record:
+            state['current']={'name':record,'number':number,'points':points,
+                              'percent':round(100*inflight/length,1) if length else 0}
         atomic(P/'estado.json',json.dumps(state,separators=(',',':'),ensure_ascii=False))
     if not files:
         publish('No encontré archivos FLY en esa unidad.',True);return
     publish(f'{len(files)} registros detectados. Leyendo del más reciente al más antiguo…')
     for idx,(_,p) in enumerate(files,1):
-        blockcount=0; length=p.stat().st_size
+        blockcount=0; length=p.stat().st_size; points=0
         gps=[]; chunks.append((p.stem,gps))
         cache=OUT/(p.stem+'.json'); table=OUT/(p.stem+'.csv'); tmp=table.with_suffix('.csv.parcial')
         sig=[length,p.stat().st_mtime_ns]
@@ -78,7 +82,8 @@ def exporter(src):
                 c=json.loads(cache.read_text())
                 if c.get('version')==1 and c.get('file')==sig:
                     gps.extend(c['samples']); done+=length
-                    publish(f'{p.stem} · {idx}/{len(files)} · ya extraído');continue
+                    publish(f'{p.stem} · ya extraído',processed=idx);continue
+            publish(f'Leyendo {p.stem}…',record=p.stem,number=idx,length=length,processed=idx-1)
             with p.open('rb') as binary,tmp.open('w',newline='',encoding='utf-8') as stream:
                 w=csv.writer(stream); w.writerow(['segundos_sesion','motor_acumulado_s','latitud','longitud','altura_relativa_m'])
                 last=None; last_second=None; started=0.; points=0
@@ -86,7 +91,7 @@ def exporter(src):
                     if isinstance(item,int):
                         blockcount-=item; now=time.monotonic()
                         if now-started>=1.5:
-                            publish(f'{p.stem} · {idx}/{len(files)} · {blockcount*100/length:.0f}% · {points:,} puntos GPS',inflight=blockcount)
+                            publish(f'Leyendo {p.stem}…',inflight=blockcount,record=p.stem,number=idx,length=length,points=points,processed=idx-1)
                             started=now
                         continue
                     t,m,la,lo,h=item
@@ -99,8 +104,8 @@ def exporter(src):
         except (OSError,ValueError,TypeError) as e:
             errors.append(f'{p.stem}: {e}')
         done+=length
-        publish(f'{p.stem} · {idx}/{len(files)} · lectura terminada')
-    publish(f'Extracción completada: {len(files)-len(errors)} de {len(files)} registros.',True)
+        publish(f'{p.stem} · lectura terminada',processed=idx)
+    publish(f'Extracción completada: {len(files)-len(errors)} de {len(files)} registros.',True,processed=len(files))
 def mount_existing():
     import subprocess
     data=json.loads(subprocess.check_output(['lsblk','-J','-o','LABEL,MOUNTPOINTS,RO'],text=True))

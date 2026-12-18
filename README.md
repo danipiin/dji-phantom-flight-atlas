@@ -30,17 +30,18 @@ Necesitas **Linux de escritorio, Python 3, systemd de usuario y UDisks**. No hay
    bash iniciar.sh
    ```
 
-El mapa se abre en Brave si está instalado; si no, en el navegador predeterminado. Deja el dron conectado: las rutas aparecen mientras se lee el GPS, y la telemetría se añade en una segunda pasada.
+El mapa se abre en Brave si está instalado; si no, en el navegador predeterminado. Deja el dron conectado: las rutas aparecen mientras se lee el GPS, y la telemetría se añade en una segunda pasada. Verás dos barras: el archivo que está leyendo en ese momento y el total de la extracción GPS por tamaño, con el número de registros procesados. Se lee primero el DAT con número más alto, luego el inmediatamente anterior, y así sucesivamente.
 
 ## Explorar un vuelo
 
 | Para… | Usa… |
 | :--- | :--- |
 | Pasar entre los diez vuelos más recientes | <kbd>←</kbd> y <kbd>→</kbd>, en el visor o en el teclado |
+| Comparar todos los vuelos | **Todos los vuelos** superpone todas las trayectorias como líneas independientes; **Últimos 10** vuelve a la vista corta |
 | Abrir un vuelo concreto | La lista lateral: despliega un tramo para ver su ruta, coordenadas y gráficas |
 | Ver el terreno bajo la ruta | **Vista aérea** del IGN para España, o la cuadrícula si no tienes conexión |
 | Pausar o buscar vuelos nuevos | **Pausar** y **Reanudar**: primero se buscan novedades, se omiten los registros completos y después se sigue con lo pendiente |
-| Llevarte los datos | Los CSV de coordenadas guardados en local o **Exportar GeoJSON** desde el visor |
+| Llevarte los datos | Los CSV de coordenadas guardados en local o **Exportar vista** para descargar en GeoJSON las rutas que estás viendo |
 
 Las fichas muestran altura, movimiento, batería, mandos y eventos cuando el registro contiene esos datos. El mapa dibuja aproximadamente un punto por segundo y no rellena los huecos sin señal.
 
